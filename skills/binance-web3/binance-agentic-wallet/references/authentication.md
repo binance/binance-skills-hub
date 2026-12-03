@@ -2,12 +2,15 @@
 
 ## Authentication Flow
 
-Authentication flow:
+Authentication flow (two phases; the pairing code is shown in the Binance App, never by the CLI):
 
-1. **Initiate sign-in** — run `auth signin --json` and display the returned `pairingCode` to the user. The `pairingCode` must be displayed verbatim.
+1. **Initiate sign-in** — run `auth signin --json`. It returns `urlForWeb`, `qrCodeId` and `expireAt`. The CLI does **not** return a pairing code.
 2. **Open the link for the user** — open the returned `urlForWeb` in the browser directly (e.g., `open "<urlForWeb>"` on macOS). The `urlForWeb` must be used verbatim from the JSON response — never modify, truncate, or reconstruct it. Also display the `urlForWeb` as a clickable link so the user can open it manually if the browser fails to launch.
-3. **Confirm in Binance App** — the user verifies the `pairingCode` matches and confirms sign-in in the Binance Wallet App.
-4. **Verify** — run `auth verify --qrCodeId <qrCodeId> --json`. This blocks until the user confirms in the Binance App (or times out after 5 minutes).
+3. **Wait for the App to confirm** — run `auth verify --qrCodeId <qrCodeId> --json` (no `--code`). It blocks until the user confirms the sign-in in the Binance App, then returns `status: PAIRING_REQUIRED` with `attemptsLeft`.
+4. **Ask the user for the pairing code** — the 6-character pairing code is shown in the Binance App after confirmation. **Ask the user to type it to you. Never guess, generate, or reuse a code.** Do not read or invent codes from earlier output.
+5. **Submit the code** — run `auth verify --qrCodeId <qrCodeId> --code <code> --json`. On success it returns `status: SUCCESS`. On a wrong code it returns `PAIRING_CODE_INVALID` with the remaining `attemptsLeft`; ask the user to re-enter the code (do not regenerate the sign-in).
+
+> `auth verify` without `--code` only waits for the App confirmation; it does not sign in by itself. Sign-in completes only after step 5 returns `SUCCESS`.
 
 ---
 
@@ -15,8 +18,18 @@ Authentication flow:
 
 Sign-in has a few failure modes that the happy path above doesn't cover. Handle them explicitly instead of leaving the user stuck.
 
-- **Keep `signin` / `verify` running until they finish.** `auth verify` is a foreground, blocking call — it must stay running until the user confirms in the App. If the process is killed or backgrounded before it returns, the authentication may **not land locally even if the App shows success**. Do not start `verify` and then abandon it. If you're an agent that would otherwise reap a long-blocking child, keep it alive until it returns or times out.
-- **QR / pairing code expires (~5 min).** If `auth verify` returns an error like `AUTH_REJECTED` ("QR code does not exist or expired"), the code is stale. **Do not keep retrying `verify` with the same `qrCodeId`** — start over: run `baw auth signin --json` again to get a fresh code, show it, then `verify` the new `qrCodeId`.
+- **Keep `verify` running until it returns.** The wait-for-App step (`verify` without `--code`) is a foreground call. Do not abandon it before it returns `PAIRING_REQUIRED`, and do not background it.
+- **Interrupted after a code was accepted.** If the process was killed after `verify --code` succeeded, or the result is unclear, **restart the sign-in** with `baw auth signin --json` (new QR, new `qrCodeId`) and repeat the steps. Do not try to resume the old `qrCodeId`.
+- **Terminal errors — stop and restart from `auth signin`.** These end the sign-in; do not retry `verify` with the same `qrCodeId`:
+  - `LOGIN_EXPIRED` ("expired after 5 minutes") — start over.
+  - `LOGIN_REJECTED` ("blocked to protect your assets") — the sign-in was refused by the security check. Tell the user to sign in only from a Binance page opened by their own Agent; do not retry automatically.
+  - `LOGIN_CANCELLED` ("cancelled in your Binance app") — the user cancelled; start over only if the user asks.
+  - `PAIRING_LOCKED` ("Incorrect code entered 3 times") — start over.
+- **Wrong pairing code (`PAIRING_CODE_INVALID`).** Not terminal: show `attemptsLeft` and ask the user to re-enter the code. After the last attempt the sign-in is locked (`PAIRING_LOCKED`).
+- **`NO_PENDING_LOGIN`.** The local record for this `qrCodeId` is missing or expired. Start a new sign-in with `baw auth signin --json`.
+- **`LOGIN_WAITING_CONFIRM`.** The user has not confirmed the sign-in in the App yet. This is not an error to retry: run `auth verify --qrCodeId <qrCodeId> --json` (no `--code`) and **wait for it to return** `PAIRING_REQUIRED`. It blocks until the user confirms, so do not interrupt it and do not ask the user for a code until `PAIRING_REQUIRED` is returned.
+- **`CLI_VERSION_UNSUPPORTED` (10001006) or `PAIRING_NOT_AVAILABLE` (10001008).** The CLI is too old for the sign-in service. **Tell the user to upgrade the `baw` CLI to the latest version**, then sign in again. If the user already has the latest version and still sees this, say so and ask them to contact support; do not keep retrying. Updating the skill alone does not fix this.
+- **`APP_VERSION_UNSUPPORTED` (10001007).** The Binance App is too old. Ask the user to update the App (or clear the app cache as the message says), then sign in again.
 - **App shows "signed in" but CLI still `UNCONNECTED`.** This intermediate state can happen (e.g. `verify` returned `SUCCESS` but `wallet status` is still `UNCONNECTED`, or the blocking `verify` was interrupted). Re-check with `baw wallet status --json`; if still unconnected, **restart the flow from `auth signin`** (fresh code) rather than assuming the App's "success" means the CLI is connected. Confirm connection via `wallet status`, not via the App screen.
 - **Confirm with `wallet status`, not the App.** The source of truth for "am I connected" is `baw wallet status --json`, not what the Binance App displays.
 
@@ -24,7 +37,7 @@ Sign-in has a few failure modes that the happy path above doesn't cover. Handle 
 
 ## `auth signin`
 
-Start the sign-in flow. Open the returned `urlForWeb` in the browser so the user can scan the QR code with the Binance Wallet App.
+Start the sign-in flow. Open the returned `urlForWeb` in the browser so the user can scan the QR code with the Binance Wallet App. The pairing code is entered later, in step 5 of the flow above.
 
 ### Syntax
 
@@ -49,9 +62,8 @@ baw auth signin --json
   "success": true,
   "data": {
     "urlForWeb": "https://web3.binance.com/en/agent-login?expireAt=1772767626000&url=xxx",
-    "qrCodeId": "a191884d-0e05-435b-a887-336bc242fafc",
-    "expireAt": "1772767626000",
-    "pairingCode": "654321"
+    "qrCodeId": "P-a191884d-0e05-435b-a887-336bc242fafc",
+    "expireAt": "1772767626000"
   }
 }
 ```
@@ -69,29 +81,47 @@ If already logged in:
 
 ## `auth verify`
 
-Poll the QR-code scan status and wait for wallet creation to finish. This command blocks until the user confirms in the Binance App and the wallet is ready, or times out after 5 minutes.
+Continue a pending sign-in started by `auth signin --json`. It has two uses:
+
+- **Without `--code`** — waits until the user confirms in the Binance App, then returns `PAIRING_REQUIRED`. It does not wait for the code.
+- **With `--code`** — submits the 6-character pairing code shown in the App. Returns `SUCCESS` once the wallet is ready.
 
 ### Syntax
 
 ```bash
 baw auth verify --qrCodeId <qrCodeId> --json
+baw auth verify --qrCodeId <qrCodeId> --code <code> --json
 ```
 
 ### Parameters
 
-| Parameter    | Required | Default | Description                                   |
-|--------------|----------|---------|-----------------------------------------------|
-| `--qrCodeId` | Yes      | —       | QR code ID from `auth signin --json` response |
+| Parameter    | Required | Default | Description                                                  |
+|--------------|----------|---------|--------------------------------------------------------------|
+| `--qrCodeId` | Yes      | —       | QR code ID from `auth signin --json` response                |
+| `--code`     | No       | —       | 6-character pairing code shown in the Binance App (step 5)   |
 
 ### Example
 
 ```bash
-baw auth verify --qrCodeId a191884d-0e05-435b-a887-336bc242fafc --json
+baw auth verify --qrCodeId P-a191884d-0e05-435b-a887-336bc242fafc --json
+baw auth verify --qrCodeId P-a191884d-0e05-435b-a887-336bc242fafc --code AB12CD --json
 ```
 
 ### Response
 
-Success:
+Confirmed in the App, waiting for the code:
+
+```json
+{
+  "success": true,
+  "data": {
+    "status": "PAIRING_REQUIRED",
+    "attemptsLeft": 3
+  }
+}
+```
+
+Success (after a correct code):
 
 ```json
 {
@@ -102,18 +132,21 @@ Success:
 }
 ```
 
-Timeout, rejection, or other failure:
+Wrong code (not terminal; re-enter the code). On the last attempt the message reads `Incorrect code. 1 attempt left. If it is wrong again, this sign-in will be cancelled.`
 
 ```json
 {
   "success": false,
   "error": {
-    "code": 10002004,
-    "name": "AUTH_REJECTED",
-    "message": "QR code does not exist or expired, please try a new code or restart the log in process."
+    "code": 10002009,
+    "name": "PAIRING_CODE_INVALID",
+    "message": "Incorrect code. Check the code in your Binance app and try again. 2 attempts left.",
+    "data": { "attemptsLeft": 2 }
   }
 }
 ```
+
+Terminal failures (start over; see troubleshooting): `LOGIN_EXPIRED` (10002008), `LOGIN_REJECTED` (10002005), `LOGIN_CANCELLED` (10002006), `PAIRING_LOCKED` (10002007), `NO_PENDING_LOGIN` (10002011), `LOGIN_WAITING_CONFIRM` (10002010, retry the no-code call).
 
 ---
 
