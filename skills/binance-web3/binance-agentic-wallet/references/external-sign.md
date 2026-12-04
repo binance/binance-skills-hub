@@ -38,6 +38,8 @@ Preview cache can expire. If execute returns an expired-preview error, run previ
 
 Preview a contract call, simulate it, and get risk information.
 
+`contract-call` is only for transactions the user will sign. `preview` does not return the call's return value. Do not use it to read on-chain state (for example, `ownerOf` or `totalSupply`): `baw` has no read-only call, so tell the user and suggest calling `eth_call` on an EVM node for that chain. For token allowances, use `approvals list --spender <spender>` ([approvals.md](approvals.md)).
+
 ### Syntax
 
 ```bash
@@ -58,7 +60,7 @@ baw contract-call preview --binanceChainId CT_501 --from <from> --unsignedTx <ba
 | `--from` | Yes | - | Agentic wallet address on the selected chain. The backend verifies ownership. |
 | `--to` | EVM yes | - | Contract address to interact with. |
 | `--value` | EVM no | `0` | Raw `eth_sendTransaction` value in wei, not human-readable. Must be a non-negative integer (decimal or `0x`-hex); decimals are rejected. |
-| `--inputData` | EVM no | `0x` | EVM calldata. |
+| `--inputData` | EVM no | `0x` | EVM calldata: `0x` followed by an even number of hex digits. For calls with a known ABI, build it with an ABI encoder. |
 | `--unsignedTx` | Solana yes | - | Solana unsigned transaction, base64 encoded. |
 | `--gasLimit` | EVM no | - | Custom EVM gas limit, an integer from 21000 to 15000000. Omit it and the backend estimates. See below. |
 
@@ -260,13 +262,16 @@ baw sign-message preview --binanceChainId <binanceChainId> --message <message> -
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `--binanceChainId` | Yes | - | Binance chain ID, for example `1`, `56`, or `CT_501`. |
-| `--message` | Yes | - | A full `eth_signTypedData_v4` JSON-RPC request string, not a hex digest: `{"method":"eth_signTypedData_v4","params":[<signerAddress>,<typedDataJson>]}`. `params[0]` must be your own agentic wallet address; `params[1]` is the EIP-712 typed data (`domain`, `types`, `primaryType`, `message`) as a JSON string. |
+| `--message` | Yes | - | A full `eth_signTypedData_v4` JSON-RPC request string, not a hex digest: `{"method":"eth_signTypedData_v4","params":[<signerAddress>,<typedDataJson>]}`. `params[0]` must be your own agentic wallet address; `params[1]` is the EIP-712 typed data (`domain`, `types`, `primaryType`, `message`), as a JSON string or a JSON object. The whole value must be valid JSON. |
 | `--signType` | Yes | - | `EIP712`. |
 
 ### Example
 
 ```bash
-baw sign-message preview --binanceChainId 1 --signType EIP712 --message '{"method":"eth_signTypedData_v4","params":["0xYourAgentWallet","{\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x...\"},\"primaryType\":\"Permit\",\"types\":{...},\"message\":{...}}"]}' --json
+baw sign-message preview --binanceChainId 1 --signType EIP712 --message '{"method":"eth_signTypedData_v4","params":["0xYourAgentWallet","{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint256\"}]},\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x...\"},\"primaryType\":\"Permit\",\"message\":{\"spender\":\"0x...\",\"amount\":\"1000000\"}}"]}' --json
+
+# params[1] as a JSON object
+baw sign-message preview --binanceChainId 1 --signType EIP712 --message '{"method":"eth_signTypedData_v4","params":["0xYourAgentWallet",{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],"Permit":[{"name":"spender","type":"address"},{"name":"amount","type":"uint256"}]},"domain":{"name":"Permit2","chainId":1,"verifyingContract":"0x..."},"primaryType":"Permit","message":{"spender":"0x...","amount":"1000000"}}]}' --json
 ```
 
 ### Response
