@@ -1,4 +1,5 @@
 ---
+title: Query Gas Price
 name: query-gas-price
 description: |
   Current network fee (gas) snapshot across EVM chains and Solana: gas price in
@@ -10,6 +11,7 @@ description: |
 version: 0.1.0
 license: MIT
 metadata:
+  version: 0.1.0
   author: community
 ---
 
