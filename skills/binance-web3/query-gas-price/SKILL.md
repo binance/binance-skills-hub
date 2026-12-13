@@ -12,7 +12,7 @@ version: 0.1.0
 license: MIT
 metadata:
   version: 0.1.0
-  author: community
+  author: sungkono12
 ---
 
 # Query Gas Price Skill
