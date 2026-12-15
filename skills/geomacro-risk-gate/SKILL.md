@@ -37,7 +37,7 @@ Or connect directly via Streamable HTTP MCP: `https://geomacro.live/api/mcp`
 - **Accountless x402 v2 (Recommended for Autonomous Agents):**
   - Endpoint: `POST https://geomacro.live/api/v1/payments/usdc-risk-gate`
   - BNB Smart Chain (`eip155:56`): **USDC** (`0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d`) and **USDT** (`0x55d398326f99059fF775485246999027B3197955`) via Permit2
-  - Also live on Base (`eip155:8453`), Arbitrum (`eip155:42161`), Optimism (`eip155:10`), Polygon (`eip155:137`), Arc (`eip155:5042`), and X Layer (`eip155:196`)
+  - Also live on Base (`eip155:8453`), Polygon (`eip155:137`), Arc (`eip155:5042`), and X Layer (`eip155:196`)
   - Tiers: `FOCUSED` ($0.05), `STANDARD` ($0.15), `COMPLEX` ($0.25)
 - **Bearer API Key (Optional):** Set `GEOMACRO_API_KEY=gmk_live_...` (`https://geomacro.live/pricing`).
 - **Free Public Endpoints:** `GET https://geomacro.live/api/public/risk-indices`
