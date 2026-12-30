@@ -1,5 +1,8 @@
 # Prediction Markets
 
+> This file covers **Binance Prediction**, built into the wallet. For 42.space markets (eventcoins, Blitz, Token Race) see
+> [42space/trading.md](42space/trading.md); for which one to use, see SKILL.md → "Prediction markets: which one".
+
 Browse prediction markets, query the user's positions and orders, and trade outcome tokens.
 
 A prediction **market** asks a yes/no (or multi-outcome) question that will resolve at some point in the future. Each outcome is represented by an ERC-1155 **outcome token**. Buying an outcome token is betting on that outcome; if the market resolves in your favor, the token can be redeemed for payout.

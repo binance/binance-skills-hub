@@ -104,6 +104,8 @@ baw market-order quote --fromTokenQty 0.1 --fromToken 0xEeeeeEeeeEeEeeEeEeEeeEEE
 }
 ```
 
+`slippage` in the quote response is a **fraction**: `0.005` means 0.5%. The `--slippage` parameter is a **percentage** (`"2.5"` = 2.5%), so to reuse a quoted value multiply it by 100 (`0.005` → `--slippage 0.5`). When telling the user, always state slippage as a percentage.
+
 ---
 
 ## `market-order list`
@@ -191,6 +193,8 @@ baw market-order list --status PENDING --json
   }
 }
 ```
+
+`slippage` in order records is a **percentage**: `"0.5000"` means 0.5% (not 50%, and not a fraction like the quote response).
 
 ### Partial fill and `refund`
 

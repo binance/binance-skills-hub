@@ -8,7 +8,8 @@ description: |
   send to .ai Agent ID name,
   Agent ID claim status, whether I claimed my .ai space id / Agent ID, get my .ai domain,
   list NFTs / show my NFTs held by my Agent wallet,
-  prediction market, place prediction, redeem winnings, prediction PnL,
+  prediction market, place prediction, redeem winnings, prediction PnL (Binance Prediction, built in),
+  42.space, 42 market, eventcoins, outcome tokens on 42.space, Blitz, Token Race (42.space, an external protocol on BSC),
   x402 payment, HTTP 402 Payment Required,
   check/revoke/manage token approvals,
   DeFi protocols, staking, liquidity pool, LP, yield farming, deposit, redeem, stake, unstake,
@@ -19,8 +20,8 @@ description: |
   or any on-chain wallet operation.
 metadata:
   author: binance-web3-team
-  version: '1.17.0'
-  requiredCliVersion: '1.13.1'
+  version: '1.18.0'
+  requiredCliVersion: '1.13.3'
   openclaw:
     requires:
       bins:
@@ -34,7 +35,7 @@ metadata:
 
 # Binance Agentic Wallet Skill
 
-This skill drives the `baw` CLI to manage a Binance Web3 wallet — sign-in/sign-out, balance and history queries, security settings, token transfers, DEX swaps (market orders), limit orders, order management, prediction market trading, x402 payments, and DeFi operations.
+This skill drives the `baw` CLI to manage a Binance Web3 wallet — sign-in/sign-out, balance and history queries, security settings, token transfers, DEX swaps (market orders), limit orders, order management, prediction market trading (Binance Prediction, and 42.space through a bundled helper), x402 payments, and DeFi operations.
 
 ## Command Routing
 
@@ -90,6 +91,8 @@ This skill drives the `baw` CLI to manage a Binance Web3 wallet — sign-in/sign
 | Place a prediction order (bet on an outcome)                         | `prediction trade place-order`        | [prediction.md](references/prediction.md)         |
 | Cancel a prediction order                                            | `prediction trade cancel`             | [prediction.md](references/prediction.md)         |
 | Redeem / claim winning prediction positions                          | `prediction trade redeem`             | [prediction.md](references/prediction.md)         |
+| Browse / quote / buy / sell / claim on 42.space (eventcoins)         | `node scripts/42space/dist/baw-42.mjs …` | [42space/trading.md](references/42space/trading.md)            |
+| Blitz / Token Race rounds on 42.space                                | `node scripts/42space/dist/baw-42.mjs blitz …` | [42space/blitz.md](references/42space/blitz.md) |
 | Preview x402 payment options from an HTTP 402 response               | `x402-payment preview`                | [x402-payment.md](references/x402-payment.md)     |
 | Sign a selected x402 payment option                                  | `x402-payment sign`                   | [x402-payment.md](references/x402-payment.md)     |
 | List DeFi protocols (TVL / APY rankings)                             | `defi protocol-list`                  | [defi.md](references/defi.md)                     |
@@ -103,6 +106,48 @@ This skill drives the `baw` CLI to manage a Binance Web3 wallet — sign-in/sign
 | Remove liquidity from an LP position                                 | `defi lp-remove`                      | [defi.md](references/defi.md)                     |
 | Claim LP fees / rewards / matured redemptions                        | `defi claim`                          | [defi.md](references/defi.md)                     |
 | Preview a DeFi transaction (no broadcast)                            | `defi preview`                        | [defi.md](references/defi.md)                     |
+
+---
+
+## Prediction markets: which one
+
+This skill covers two different prediction markets. They are separate venues: market IDs, outcome IDs, fees and rules
+differ, and the same event on both is two different markets.
+
+| | Binance Prediction (built in) | 42.space (external protocol on BSC) |
+|---|---|---|
+| Commands | `baw prediction …` — [prediction.md](references/prediction.md) | `node scripts/42space/dist/baw-42.mjs …`, signed with `baw contract-call` — [42space/trading.md](references/42space/trading.md) |
+| Developer Mode | Not needed | Needed for every trade, claim and approval (not for read-only browsing) |
+| Market ID | numeric `marketTopicId` / `marketId` | market contract address `0x…` |
+| Outcome ID | long ERC-1155 `tokenId` | small integer `tokenId` (ERC-6909) |
+| Orders | market and limit | immediate only; no limit or conditional orders |
+| Limits | `predictionDailyLimit` | Developer Mode daily limit |
+
+Pick the venue in this order and stop at the first match:
+
+1. The user names 42.space as the platform (42.space, 42 market, eventcoins, Blitz, Token Race) → 42.space. The number 42 on
+   its own is not a venue ("bet 42 USDT", "42 shares").
+2. The user names Binance Prediction → built in.
+3. The user gives a market contract address (`0x…`) for a prediction request → 42.space; confirm it with
+   `market <address>` and say so if it is not a 42.space market. Never guess.
+4. The user gives a numeric `marketTopicId` / `marketId` or a long ERC-1155 `tokenId` → built in.
+5. A follow-up ("buy 10 of Yes", "sell it", "claim") → the venue of the market already chosen in this conversation.
+6. No venue named ("prediction market", "bet on BTC") → built in. It needs no Developer Mode.
+7. Positions or claims with no venue named → built in only; also 42.space (read-only) if the user asks for all venues or
+   names 42.space.
+
+Rules:
+
+- **No cross-venue fallback.** If one venue fails (no such market, quote error, limit reached, Developer Mode off, preview
+  blocked), report it. Never retry the trade on the other venue, and never turn a conditional request on 42.space (which has
+  no limit orders) into a Binance Prediction limit order without the user asking.
+- **Do not bring up 42.space unprompted.** If the built-in market has nothing for the request, say so. Mention 42.space
+  only when the user asks about other venues, and then also say that every 42.space trade is signed through Developer Mode,
+  its fees (42's protocol fee, shown in every quote; no integrator fee; plus a redeem tax when selling early) and that its
+  Terms of Use restrict who may use it.
+- **Developer Mode only at the trade.** Browsing 42.space needs no Developer Mode and you do not mention it. Check it only
+  once the user wants to trade, before the quote.
+- **Comparing venues:** quote both and show the numbers side by side; never recommend one.
 
 ---
 

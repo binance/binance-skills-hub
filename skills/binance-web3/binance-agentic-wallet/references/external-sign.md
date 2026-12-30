@@ -359,6 +359,8 @@ Pending App confirmation:
 }
 ```
 
+**Signature format.** `signature` is `r‖s` (64 bytes, hex) and `signatureRecovery` is the recovery id, `00` or `01`. Most verifiers (`ecrecover`, dApp login, off-chain orders, permits) expect a 65-byte `r‖s‖v` with `v = 27 + signatureRecovery`, so `00` becomes `1b` and `01` becomes `1c`: the full signature is `0x` + `signature` (without any `0x` of its own) + `1b`/`1c`. Some libraries also accept the recovery id itself as the last byte; follow what the receiving service documents. Never hand over the 64-byte `signature` alone where a full signature is expected.
+
 ---
 
 ## `sign-message result`
@@ -398,7 +400,7 @@ baw sign-message result --order-id msg-order-xxx --json
 }
 ```
 
-`status=PENDING_CONFIRMATION` means App confirmation has not completed yet. Retry later. `REJECTED` or `EXPIRED` means no signature is available.
+`status=PENDING_CONFIRMATION` means App confirmation has not completed yet. Retry later. `REJECTED` or `EXPIRED` means no signature is available. `signature` and `signatureRecovery` have the same format as in `sign-message execute` (see "Signature format" there).
 
 ---
 
