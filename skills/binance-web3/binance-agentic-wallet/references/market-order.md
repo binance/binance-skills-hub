@@ -48,6 +48,12 @@ baw market-order swap --fromTokenQty 100 --fromToken 0x55d398326f99059fF77548524
 { "success": true, "data": { "orderId": "1234567890" } }
 ```
 
+### RWA tokens: if the amount cannot be converted, stop
+
+When you **sell** an RWA token (Ondo, bStock), `--fromTokenQty` is in **shares**; the CLI converts it to the token amount using a multiplier from the server. If the multiplier, the wallet balance or the converted amount is not a valid number, the CLI stops **before placing any order** and the error says `No transaction was sent` (for example `Unable to convert the RWA token amount: received an invalid share multiplier ("NaN"). No transaction was sent.`).
+
+**Relay the error as returned and stop.** Do not retry in a loop, and do not work around it with a different amount, unit or token. There is no `orderId` in this case, so there is nothing to poll.
+
 ### ⚠️ Mandatory: an orderId is NOT a completed swap — poll to a terminal state before reporting success
 
 A `success: true` response with an `orderId` means the swap has only been **submitted**. It does **NOT** mean the swap executed. The order can still end up `FAILED` on-chain (with `txHash: null`) due to slippage, insufficient liquidity, routing, or network issues. Treating `success: true` / `orderId` as "done" is a real failure mode — it makes you report a success that never happened.
