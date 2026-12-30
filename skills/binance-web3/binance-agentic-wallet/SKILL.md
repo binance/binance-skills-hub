@@ -20,7 +20,7 @@ description: |
   or any on-chain wallet operation.
 metadata:
   author: binance-web3-team
-  version: '1.18.0'
+  version: '1.19.0'
   requiredCliVersion: '1.13.3'
   openclaw:
     requires:

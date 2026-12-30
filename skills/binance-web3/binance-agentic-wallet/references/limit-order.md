@@ -106,7 +106,7 @@ baw limit-order list [--strategyId <strategyId>] [--status <status>] [--fromToke
 
 | Parameter          | Required | Default | Description                                                                           |
 |--------------------|----------|---------|---------------------------------------------------------------------------------------|
-| `--strategyId`     | No       | —       | Look up a specific limit order by strategy ID (ignores other filters)                 |
+| `--strategyId`     | No       | —       | Look up a specific limit order by strategy ID (ignores other filters). Must be a positive integer; see [If the strategy ID is rejected](#if-the-strategy-id-is-rejected) |
 | `--status`         | No       | —       | `WORKING`, `TRIGGERED`, `PENDING`, `FINISHED`, `FAILED`, `EXPIRED`, `CANCELED`        |
 | `--fromToken`      | No       | —       | Filter by source token address                                                        |
 | `--toToken`        | No       | —       | Filter by target token address                                                        |
@@ -254,3 +254,15 @@ baw limit-order cancel --strategyId 9876543210 --json
 ```json
 { "success": true, "data": { "strategyId": "9876543210", "status": "CANCELED" } }
 ```
+
+The returned `strategyId` is the ID that was actually submitted.
+
+### If the strategy ID is rejected
+
+This applies to both `limit-order cancel` and `limit-order list --strategyId`.
+
+`--strategyId` must be a positive integer. Anything else (letters, a decimal point, `1e3`, `0`, a leading zero) is rejected with `INVALID_PARAMS` and **no request is sent**, for example `Invalid strategyId "123abc". Strategy ID must be a positive integer (e.g. 9876543210). …`.
+
+**An `INVALID_PARAMS` on the ID is an input error, not "no such order".** Older CLI versions returned an **empty list** from `list --strategyId` for a non-numeric ID; do not read an empty result as "that order does not exist" unless the ID was a valid positive integer.
+
+**Do not edit, trim, round or guess the ID to make it pass.** A "fixed" ID can belong to a different order, and cancelling is irreversible. Run `baw limit-order list --json` and use the `strategyId` exactly as returned for the order the user means; if there is more than one candidate, ask the user which.

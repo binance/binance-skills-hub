@@ -127,10 +127,22 @@ Success (after a correct code):
 {
   "success": true,
   "data": {
-    "status": "SUCCESS"
+    "status": "SUCCESS",
+    "sessionStorage": "keychain"
   }
 }
 ```
+
+`sessionStorage` says where the CLI keeps the login session (newer CLI versions only; an older CLI omits it):
+
+| Value      | Meaning                                                                                                   |
+|------------|-----------------------------------------------------------------------------------------------------------|
+| `keychain` | The OS keychain (the default). Nothing to tell the user.                                                  |
+| `file`     | The keychain could not be used, so the session is saved in `~/.baw/session.json`, without keychain protection. |
+
+**If `sessionStorage` is `file`, tell the user once, right after sign-in succeeds:** the login session is stored in a local file instead of the system keychain, so they should keep `~/.baw` private — do not back it up, sync it, or copy it into images or shared folders. This is a storage notice, not an error: the sign-in succeeded, and it does not mean any private key was exposed. Do not repeat it on later commands.
+
+The CLI also prints the same notice to stderr when this happens; relay it if you can see it.
 
 Wrong code (not terminal; re-enter the code). On the last attempt the message reads `Incorrect code. 1 attempt left. If it is wrong again, this sign-in will be cancelled.`
 
@@ -172,9 +184,42 @@ baw auth signout --json
 
 ### Response
 
+Signed out, and the server confirmed it:
+
 ```json
 {
   "success": true,
-  "data": { "status": "LOGGED_OUT" }
+  "data": { "status": "LOGGED_OUT", "serverLogout": "CONFIRMED", "cleanupFailed": [] }
 }
 ```
+
+Signed out locally, but the server did not confirm the logout (network error, server error, or the server reported failure):
+
+```json
+{
+  "success": true,
+  "data": { "status": "LOGGED_OUT", "serverLogout": "UNCONFIRMED", "cleanupFailed": [] }
+}
+```
+
+The local session could not be fully removed (exit code is non-zero; `cleanupFailed` lists what is left: `keychain` and/or `sessionFile`):
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": 10003007,
+    "name": "LOCAL_CLEANUP_INCOMPLETE",
+    "message": "Sign-out incomplete: local session could not be fully cleared (keychain). To finish manually: delete the \"baw\" / \"agentSessionId\" entry from the system keychain",
+    "data": { "serverLogout": "CONFIRMED", "cleanupFailed": ["keychain"] }
+  }
+}
+```
+
+`serverLogout` and `cleanupFailed` exist only in newer CLI versions. An older CLI returns just `{ "status": "LOGGED_OUT" }`; in that case do not infer anything about the server side.
+
+### Handling the result
+
+- **`serverLogout: "CONFIRMED"`** — report that the user is signed out.
+- **`serverLogout: "UNCONFIRMED"`** — the local session is gone, but the server may still treat it as valid until it expires. Tell the user exactly that. **Do not say a plain "signed out successfully", and do not retry `auth signout`**: the local session is already cleared, so a retry cannot reach the server session. They can also sign out from the server side in the Binance App → Agentic Wallet admin page.
+- **`LOCAL_CLEANUP_INCOMPLETE` (10003007)** — the user is **not** fully signed out on this machine. Do not tell them they are. Relay the CLI message as returned: it names what is left and how to remove it. After they remove it, run `auth signout` again; it reports success only when nothing is left locally. (`wallet status` does not check the local keychain or file, so it cannot confirm this.)
